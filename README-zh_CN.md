@@ -61,6 +61,39 @@ git apply ../ngx_healthcheck_module/nginx_healthcheck_for_nginx_1.12+.patch
 make && make install
 ```
 
+对于较新的 nginx 版本，请按版本选择对应 patch：
+
+- `1.12.x` 到 `1.13.x`：`nginx_healthcheck_for_nginx_1.12+.patch`
+- `1.14.x` 到 `1.15.x`：`nginx_healthcheck_for_nginx_1.14+.patch`
+- `1.16.x` 到 `1.18.x`：`nginx_healthcheck_for_nginx_1.16+.patch`
+- `1.19.x` 到 `1.27.x`：`nginx_healthcheck_for_nginx_1.19+.patch`
+- `1.28.x` 到 `1.29.x`：`nginx_healthcheck_for_nginx_1.28+.patch`
+- `1.30.x`：`nginx_healthcheck_for_nginx_1.30+.patch`
+
+也可以直接用仓库里的脚本按版本构建：
+
+```bash
+./build.sh 1.28.0
+./build.sh 1.30.1
+```
+
+维护建议
+========
+
+这个模块本质上依赖 patch nginx upstream 核心源码，而不只是 `--add-module`。
+因此维护重点不是模块 C 文件本身，而是下面两部分一起维护：
+
+- 模块源码：`ngx_http_upstream_check_module.c`、`ngx_stream_upstream_check_module.c`
+- nginx 核心 patch：`nginx_healthcheck_for_nginx_*.patch`
+
+推荐维护方式：
+
+- 把 patch 按 nginx 主版本段维护，不要强行合并成一个超大通用 patch。
+- 每次 nginx 升级后，先执行 `git apply --check`，再执行 `./configure` 和 `make`。
+- 特别关注 `round_robin`、`hash`、`ip_hash`、`least_conn`、`random` 这些 upstream 选择路径。
+- 特别检查 `upstream zone` / `resolve` 分支，因为新版本 nginx 在这些分支上最容易发生结构漂移。
+- 如果 patch 在 `peer lock` 之后增加了 `goto next` 或 `continue`，一定要复查是否漏掉 `unlock`。
+
 [Back to TOC](#table-of-contents)
 
 基本用法

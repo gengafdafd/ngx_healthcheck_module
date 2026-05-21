@@ -67,6 +67,22 @@ git apply ../ngx_healthcheck_module/nginx_healthcheck_for_nginx_1.12+.patch
 make && make install
 ```
 
+For newer nginx versions, choose the patch by version range:
+
+- `1.12.x` to `1.13.x`: `nginx_healthcheck_for_nginx_1.12+.patch`
+- `1.14.x` to `1.15.x`: `nginx_healthcheck_for_nginx_1.14+.patch`
+- `1.16.x` to `1.18.x`: `nginx_healthcheck_for_nginx_1.16+.patch`
+- `1.19.x` to `1.27.x`: `nginx_healthcheck_for_nginx_1.19+.patch`
+- `1.28.x` to `1.29.x`: `nginx_healthcheck_for_nginx_1.28+.patch`
+- `1.30.x`: `nginx_healthcheck_for_nginx_1.30+.patch`
+
+You can also use the helper script:
+
+```bash
+./build.sh 1.28.0
+./build.sh 1.30.1
+```
+
 [Back to TOC](#table-of-contents)
 
 Usage
@@ -362,4 +378,3 @@ See Also
 * nginx: http://nginx.org
 
 [Back to TOC](#table-of-contents)
-

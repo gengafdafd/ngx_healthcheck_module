@@ -993,6 +993,7 @@ static void
 ngx_http_upstream_check_connect_handler(ngx_event_t *event)
 {
     ngx_int_t                            rc;
+    ngx_uint_t                           reused;
     ngx_connection_t                    *c;
     ngx_upstream_check_peer_t      *peer;
     ngx_upstream_check_srv_conf_t  *ucscf;
@@ -1003,10 +1004,12 @@ ngx_http_upstream_check_connect_handler(ngx_event_t *event)
 
     peer = event->data;
     ucscf = peer->conf;
+    reused = 0;
 
     if (peer->pc.connection != NULL) {
         c = peer->pc.connection;
         if ((rc = ngx_http_upstream_check_peek_one_byte(c)) == NGX_OK) {
+            reused = 1;
             goto upstream_check_connect_done;
         } else {
             ngx_close_connection(c);
@@ -1029,6 +1032,14 @@ ngx_http_upstream_check_connect_handler(ngx_event_t *event)
     rc = ngx_event_connect_peer(&peer->pc);
 
     if (rc == NGX_ERROR || rc == NGX_DECLINED) {
+        ngx_log_error(NGX_LOG_ERR, event->log, ngx_socket_errno,
+                      MODULE_NAME
+                      " connect check peer failed, upstream: %V, peer: %V, "
+                      "check_addr: %V, check_type: %V",
+                      peer->upstream_name,
+                      &peer->peer_addr->name,
+                      &peer->check_peer_addr->name,
+                      &peer->conf->check_type_conf->name);
         ngx_http_upstream_check_status_update(peer, 0);
         ngx_http_upstream_check_clean_event(peer);
         return;
@@ -1052,7 +1063,7 @@ upstream_check_connect_done:
     ngx_add_timer(&peer->check_timeout_ev, ucscf->check_timeout);
 
     /* The kqueue's loop interface needs it. */
-    if (rc == NGX_OK) {
+    if (!reused && rc == NGX_OK) {
         c->write->handler(c->write);
     }
 }
@@ -1166,6 +1177,7 @@ static void
 ngx_http_upstream_check_send_handler(ngx_event_t *event)
 {
     ssize_t                         size;
+    ngx_err_t                       err;
     ngx_connection_t               *c;
     ngx_http_upstream_check_ctx_t  *ctx;
     ngx_upstream_check_peer_t *peer;
@@ -1176,6 +1188,7 @@ ngx_http_upstream_check_send_handler(ngx_event_t *event)
 
     c = event->data;
     peer = c->data;
+    err = 0;
 
     ngx_log_debug0(NGX_LOG_DEBUG_HTTP, c->log, 0, MODULE_NAME "http check send.");
 
@@ -1241,6 +1254,7 @@ ngx_http_upstream_check_send_handler(ngx_event_t *event)
             return;
         } else {
             c->error = 1;
+            err = ngx_socket_errno;
             goto check_send_fail;
         }
     }
@@ -1254,6 +1268,15 @@ ngx_http_upstream_check_send_handler(ngx_event_t *event)
     return;
 
 check_send_fail:
+    ngx_log_error(NGX_LOG_ERR, event->log,
+                  err,
+                  MODULE_NAME
+                  " send check packet failed, upstream: %V, peer: %V, "
+                  "check_addr: %V, check_type: %V",
+                  peer->upstream_name,
+                  &peer->peer_addr->name,
+                  &peer->check_peer_addr->name,
+                  &peer->conf->check_type_conf->name);
     ngx_http_upstream_check_status_update(peer, 0);
     ngx_http_upstream_check_clean_event(peer);
 }
@@ -2336,6 +2359,19 @@ ngx_http_upstream_check_timeout_handler(ngx_event_t *event)
     }
 
     peer = event->data;
+    if (peer->pc.connection == NULL) {
+        ngx_log_error(NGX_LOG_WARN, event->log, 0, MODULE_NAME
+                      " check timeout without active connection, upstream: %V, "
+                      "peer: %V, check_addr: %V, check_type: %V",
+                      peer->upstream_name,
+                      &peer->peer_addr->name,
+                      &peer->check_peer_addr->name,
+                      &peer->conf->check_type_conf->name);
+        ngx_http_upstream_check_status_update(peer, 0);
+        ngx_http_upstream_check_clean_event(peer);
+        return;
+    }
+
     peer->pc.connection->error = 1;
 
     ngx_log_error(NGX_LOG_ERR, event->log, 0, MODULE_NAME
